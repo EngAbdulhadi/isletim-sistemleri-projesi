@@ -308,8 +308,37 @@ long deadlock_first_ms(void) {
  * TODO: Bu fonksiyonu yaz (Claude'un sohbette gönderdiği kodu buraya yapıştır).
  * Şimdilik 0 döndürür: kilitlenme yine tespit edilir, sadece "Döngüsel bekleme: A -> B -> A"
  * satırı raporda görünmez. */
+// int deadlock_find_cycle(const int next[], int n, int cycle[]) {
+//     (void)next; (void)n; (void)cycle;
+//     return 0;
+// }
+
 int deadlock_find_cycle(const int next[], int n, int cycle[]) {
-    (void)next; (void)n; (void)cycle;
+    int durum[MAX_THREADS] = {0};     /* 0: görülmedi, 1: şu anki yolda, 2: tamamen incelendi */
+
+    for (int s = 0; s < n; s++) {
+        if (durum[s] != 0 || next[s] < 0) continue;
+
+        /* s'den başlayıp "beklediği thread" bağlantılarını izle */
+        int t = s;
+        while (t >= 0 && durum[t] == 0) {
+            durum[t] = 1;
+            t = next[t];
+        }
+
+        /* Yoldaki bir thread'e geri döndüysek bir döngü bulduk */
+        if (t >= 0 && durum[t] == 1) {
+            int len = 0, u = t;
+            do {
+                cycle[len++] = u;
+                u = next[u];
+            } while (u != t);
+            return len;
+        }
+
+        /* Bu yol döngüye varmadı: yoldaki thread'leri "incelendi" olarak işaretle */
+        for (int u = s; u >= 0 && durum[u] == 1; u = next[u]) durum[u] = 2;
+    }
     return 0;
 }
 /* <<< KULLANICI_PARCASI_1 BITIS */
