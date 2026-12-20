@@ -5,15 +5,39 @@
 #include "stats.h"
 #include "config.h"
 
-/* >>> KULLANICI_PARCASI_2 BASLA: Metriklerin hesaplanması
- * TODO: Bu fonksiyonu yaz (Claude'un sohbette gönderdiği kodu buraya yapıştır).
- * Şimdilik tüm metrikler 0, CPU "n/a" çıkar. */
+/* >>> KULLANICI_PARCASI_2 BASLA: Metriklerin hesaplanması */
 void stats_compute(const worker_t *w, int n_workers, const buffer_t *b, int n_buffers,
                    double wall_s, summary_t *out) {
-    (void)w; (void)n_workers; (void)b; (void)n_buffers;
     memset(out, 0, sizeof *out);
     out->duration_s = wall_s;
+
+    long long blocked_us = 0, islem = 0;
+    for (int i = 0; i < n_workers; i++) {
+        out->produced += w[i].produced;
+        out->consumed += w[i].consumed;
+        blocked_us    += w[i].actor.blocked_us;
+        islem         += w[i].produced + w[i].consumed;
+    }
+
+    long long toplam_cikis = 0, kalma_us = 0;
+    for (int i = 0; i < n_buffers; i++) {
+        toplam_cikis += b[i].total_get;
+        kalma_us     += b[i].residence_us_sum;
+    }
+
+    out->throughput       = wall_s > 0 ? (double)out->consumed / wall_s : 0;
+    out->avg_block_ms     = islem > 0 ? (double)blocked_us / 1000.0 / (double)islem : 0;
+    out->avg_residence_ms = toplam_cikis > 0 ? (double)kalma_us / 1000.0 / (double)toplam_cikis : 0;
+    out->total_blocked_s  = (double)blocked_us / 1e6;
+
+    /* CPU kullanımı = (kullanıcı + sistem CPU süresi) / gerçek süre. Çok çekirdekte %100'ü aşabilir. */
+    struct rusage ru;
     out->cpu_pct = -1;
+    if (getrusage(RUSAGE_SELF, &ru) == 0 && wall_s > 0) {
+        double cpu = (double)ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 +
+                     (double)ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
+        out->cpu_pct = 100.0 * cpu / wall_s;
+    }
 }
 /* <<< KULLANICI_PARCASI_2 BITIS */
 
