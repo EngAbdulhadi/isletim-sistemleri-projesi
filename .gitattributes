@@ -1,0 +1,2 @@
+# Satır sonları her platformda LF kalsın (Makefile Windows/WSL'de bozulmasın)
+* text=auto eol=lf

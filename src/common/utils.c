@@ -1,4 +1,4 @@
-/* utils.c - Ortak yardimci fonksiyonlarin gerceklestirimi */
+/* utils.c - Ortak yardımcıların gerçekleştirimi */
 #include <stdio.h>
 #include <stdarg.h>
 #include <time.h>
@@ -6,32 +6,41 @@
 #include "utils.h"
 
 static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
-static long start_ms = -1;
+static long long start_us = 0;
+static int log_level = LOG_EVENTS;
 
-static long raw_ms(void) {
+/* Monotonic saatten ham mikrosaniye değeri */
+static long long raw_us(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+    return (long long)ts.tv_sec * 1000000LL + ts.tv_nsec / 1000;
 }
 
-long now_ms(void) {
-    if (start_ms < 0) start_ms = raw_ms();
-    return raw_ms() - start_ms;
-}
+void utils_init(void)  { start_us = raw_us(); }
+long long now_us(void) { return raw_us() - start_us; }
+long now_ms(void)      { return (long)(now_us() / 1000); }
 
 void sleep_ms(int ms) {
-    struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+    struct timespec ts;
+    ts.tv_sec  = ms / 1000;
+    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
     nanosleep(&ts, NULL);
 }
 
-void log_msg(const char *fmt, ...) {
-    va_list ap;
+void log_set_level(int level) { log_level = level; }
+int  log_get_level(void)      { return log_level; }
+
+void log_msg(int level, const char *fmt, ...) {
+    if (level > log_level) return;
+
+    /* Satırların birbirine karışmaması için tek bir mutex ile yazdırılır */
     pthread_mutex_lock(&log_mutex);
-    printf("[%6ld ms] ", now_ms());
+    printf("[%7ld ms] ", now_ms());
+    va_list ap;
     va_start(ap, fmt);
     vprintf(fmt, ap);
     va_end(ap);
     printf("\n");
-    fflush(stdout);
+    if (level == LOG_QUIET) fflush(stdout);   /* önemli mesajlar hemen görünsün */
     pthread_mutex_unlock(&log_mutex);
 }
