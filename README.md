@@ -1,55 +1,49 @@
-# İşletim Sistemleri 2026 - Dönem Projesi
+# isletim sistemleri 2026 projesi
 
-Üretici-Tüketici sistemi (pthread, mutex + semafor) ve kilitlenme (deadlock) tespit/kurtarma modülü. Dil: C.
+pthread mutex ve semafor kullanan uretici tuketici simulasyonu ve deadlock tespit kurtarma kodu c ile yazildi
 
-## Derleme ve çalıştırma (Linux / WSL)
+## derleme ve calistirma
 
-    make                                   # bin/ossim üretir
-    make run CONFIG=configs/ornek.conf     # örnek yapılandırma (20 sn)
-    ./bin/ossim configs/ornek.conf -l 2    # log seviyesi 2: kilit alma/bırakma da görünür
-    ./bin/ossim configs/ornek.conf -t 5    # t: değerini geçersiz kıl (5 sn)
-    make experiments                       # 5 deney (her biri 60 sn) -> logs/sonuclar.md
-    bash scripts/run_experiments.sh 10     # deneyleri 10'ar sn çalıştır (hızlı deneme)
-    make tsan                              # ThreadSanitizer ile derle (yarış durumu kontrolü)
+    make                                   # bin/ossim olusturuyor
+    make run CONFIG=configs/ornek.conf     # ornek config 20 sn calisiyor
+    ./bin/ossim configs/ornek.conf -l 2    # log seviyesi 2 kilit olaylari da cikiyor
+    ./bin/ossim configs/ornek.conf -t 5    # sureyi 5 sn yapiyor
+    make experiments                       # 5 deneyi 60 sn calistiriyor
+    bash scripts/run_experiments.sh 10     # hizli test 10 sn
+    make tsan                              # thread sanitizer ile derliyor
 
-Log seviyeleri: `-l 0` yalnızca kilitlenme raporları ve özet, `-l 1` (varsayılan) üretim/tüketim,
-`-l 2` ek olarak mutex alma/bırakma ve bekleme olayları.
+log seviyeleri `-l 0` sadece deadlock ve ozet `-l 1` uretim tuketim `-l 2` kilit ve bekleme olaylari
 
-## Yapılandırma dosyası
+## config dosyasi
 
-    A[22]      A tamponu, kapasite 22          P1>A     P1 üreticisi A'ya üretir
-    t:20       çalışma süresi (sn)             A>C1     C1 tüketicisi A'dan tüketir
-    P1:2       P1 her 2 ms'de bir üretir       B>C3>A   C3, B'den tüketir ve A'ya üretir
-    C1:2       C1 öğe başına 2 ms işlem yapar
+    A[22]      A tamponu kapasite 22           P1>A     P1 ureticisi A ya uretiyor
+    t:20       calisma suresi sn               A>C1     C1 tuketicisi A dan tuketiyor
+    P1:2       P1 her 2 ms de uretiyor         B>C3>A   C3 B den alip A ya uretiyor
+    C1:2       C1 her ogeyi 2 ms isliyor
 
-İsteğe bağlı: `nested:1` (tüketici-üretici, giriş kilidini tutarak çıkışa yazar: Deney 3'teki yapay
-kilitlenme), `recover:1` (kilitlenmede kurban geri alınır), `detect:N` (denetim aralığı ms, 0 = kapalı).
+ek ayarlar `nested:1` giris kilidini tutarak cikisa yaziyor `recover:1` deadlock olunca kurban iptal ediyor `detect:N` kontrol suresi ms 0 kapali
 
-## Mimari
+## dosyalar
 
-| Dosya | Görev |
+| dosya | ne yapiyor |
 |---|---|
-| `src/config.c/h` | Yapılandırma ayrıştırıcısı (3 geçişli, sıradan bağımsız) |
-| `src/buffer.c/h` | Sınırlı tampon: dairesel dizi + mutex + `empty`/`full` semaforları |
-| `src/sync.c/h` | Zaman aşımlı mutex/semafor sarmalayıcıları; bekleme olaylarını deadlock modülüne bildirir |
-| `src/producer.c`, `src/consumer.c` | Üretici ve tüketici (tüketici-üretici dahil) thread'leri |
-| `src/deadlock.c/h` | Bekleme grafiği ile kilitlenme tespiti, döngü bulma, kaynak çekişmesi raporu, kurtarma |
-| `src/stats.c/h` | Verim, ortalama bekleme, bloke süreleri, CPU, kilitlenme sıklığı |
-| `src/common/utils.c/h` | Zaman, uyku, seviyeli loglama |
-| `configs/` | Örnek yapılandırma ve 5 deneyin yapılandırması |
+| `src/config.c/h` | config okuyucu 3 geciste okuyor sira fark etmiyor |
+| `src/buffer.c/h` | sinirli tampon dairesel dizi mutex ve empty full semaforlari |
+| `src/sync.c/h` | 50 ms zaman asimli mutex ve semafor sarmalayici |
+| `src/producer.c`, `src/consumer.c` | uretici ve tuketici threadleri |
+| `src/deadlock.c/h` | wait for graph deadlock tespiti dongu bulma ve kurtarma |
+| `src/stats.c/h` | verim bekleme suresi cpu ve deadlock istatistikleri |
+| `src/common/utils.c/h` | zaman uyku ve log fonksiyonlari |
+| `configs/` | ornek config ve 5 deney dosyasi |
 
-### Senkronizasyon
-- Her tamponun bir mutex'i (kritik bölge) ve iki semaforu vardır: `empty` (boş yer), `full` (dolu yer).
-- `buffer_put`: `sem_wait(empty)` -> `lock` -> ekle -> `unlock` -> `sem_post(full)`. `buffer_get` simetriktir.
-- Tüm beklemeler 50 ms'lik zaman aşımlı döngülerdir; program bitince veya kurban seçilince thread'ler çıkabilir.
+### senkronizasyon
+- her tampondan 1 mutex ve `empty` `full` semaforlari var
+- ekleme `sem_wait(empty)` -> `lock` -> ekle -> `unlock` -> `sem_post(full)` cikarma tersi
+- beklemeler 50 ms de bir kontrol ediliyor boylece program bitince ya da kurban secilince thread cikabiliyor
 
-### Kilitlenme tespiti
-Bekleme grafiğinde bir thread: kilit bekliyorsa kilit sahibine, dolu tamponda yer bekliyorsa o tamponun
-tüketicilerine, boş tamponda veri bekliyorsa o tamponun üreticilerine bağlıdır. Bloke thread kümesinden,
-ilerleyebilecek bir thread'e bağlı olanlar sırayla çıkarılır; kalan küme kilitlenmiştir. Yanlış alarmı
-önlemek için aynı küme (aynı bekleme numaralarıyla) iki denetimde art arda görülmelidir. Rapor: bloke
-thread'ler, döngüsel bekleme, kaynak çekişmesi. `recover:1` ise bir kurban seçilir, işlemi iptal edilir.
+### deadlock tespiti
+bekleme grafiginde kilit bekleyen thread kilit sahibine yer bekleyen tuketicilere veri bekleyen ureticilere baglaniyor ilerleyebilenler cikariliyor kalanlar kilitlenmis oluyor yanlis alarm olmasin diye ayni durum iki kez ust uste gorulmeli `recover:1` aciksa kurban secilip islemi iptal ediliyor
 
-## Çıktı
-Çalışma sonunda thread ve tampon tabloları ile makine tarafından okunabilir bir `SUMMARY` satırı yazılır.
-Teslim için çıktıyı kaydedin: `./bin/ossim configs/ornek.conf | tee docs/ornek_cikti.txt`
+## cikti
+program bitince tablolar ve `SUMMARY` satiri yaziliyor kaydetmek icin:
+`./bin/ossim configs/ornek.conf | tee docs/ornek_cikti.txt`

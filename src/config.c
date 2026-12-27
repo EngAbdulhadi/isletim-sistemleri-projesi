@@ -1,6 +1,4 @@
-/* config.c - Yapılandırma dosyası ayrıştırıcısı
- * Üç geçişte okunur: (1) tamponlar, (2) akış satırları, (3) anahtar:değer satırları.
- * Böylece satır sırası önemli olmaz (ör. P1>A, A[22] satırından önce gelebilir). */
+// 3 geciste okuyor tampon akis ve ayarlar boylece satir sirasi fark etmiyor
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,14 +6,14 @@
 #include "config.h"
 
 #define MAX_LINES 512
-#define LINE_LEN  128
+#define LINE_LEN 128
 
 static int hata(int satir, const char *mesaj) {
     fprintf(stderr, "Yapılandırma hatası (satır %d): %s\n", satir, mesaj);
     return -1;
 }
 
-/* Yorumu keser ve satırdaki tüm boşlukları siler ("P1 > A" -> "P1>A") */
+// yorumlari kesiyor ve tum bosluklari temizliyor
 static void temizle(char *s) {
     char *c = strstr(s, "//");
     if (c) *c = '\0';
@@ -27,7 +25,7 @@ static void temizle(char *s) {
     *w = '\0';
 }
 
-/* Negatif olmayan tamsayı okur; hata varsa -1 döner */
+// negatif olmayan sayi okuyor gecersizse -1 donduruyor
 static int sayi(const char *s, int *out) {
     if (!*s) return -1;
     char *end;
@@ -51,11 +49,11 @@ static int thread_index(const config_t *cfg, const char *id) {
 
 const char *config_role_name(const thread_cfg_t *t) {
     if (t->in_buf[0] && t->out_buf[0]) return "Tüketici-Üretici";
-    if (t->in_buf[0])                  return "Tüketici";
+    if (t->in_buf[0]) return "Tüketici";
     return "Üretici";
 }
 
-/* "A[22]" satırı */
+// A[22] gibi tampon satirlarini cozuyor
 static int tampon_satiri(config_t *cfg, const char *s, int satir) {
     const char *lb = strchr(s, '[');
     size_t n = strlen(s);
@@ -63,17 +61,17 @@ static int tampon_satiri(config_t *cfg, const char *s, int satir) {
         return hata(satir, "tampon tanımı 'A[22]' biçiminde olmalı");
 
     size_t ad_len = (size_t)(lb - s);
-    size_t sz_len = n - ad_len - 2;              /* '[' ve ']' çıkarılır */
+    size_t sz_len = n - ad_len - 2; // koseli parantezleri cikar
     char ad[MAX_NAME], sz[16];
     if (ad_len >= MAX_NAME) return hata(satir, "tampon adı çok uzun");
     if (sz_len == 0 || sz_len >= sizeof sz) return hata(satir, "tampon boyutu geçersiz");
-    memcpy(ad, s, ad_len);  ad[ad_len] = '\0';
-    memcpy(sz, lb + 1, sz_len);  sz[sz_len] = '\0';
+    memcpy(ad, s, ad_len); ad[ad_len] = '\0';
+    memcpy(sz, lb + 1, sz_len); sz[sz_len] = '\0';
 
     int boyut;
     if (sayi(sz, &boyut) != 0 || boyut < 1) return hata(satir, "tampon boyutu pozitif bir sayı olmalı");
-    if (config_buffer_index(cfg, ad) >= 0)  return hata(satir, "tampon iki kez tanımlanmış");
-    if (cfg->n_buffers >= MAX_BUFFERS)      return hata(satir, "çok fazla tampon");
+    if (config_buffer_index(cfg, ad) >= 0) return hata(satir, "tampon iki kez tanımlanmış");
+    if (cfg->n_buffers >= MAX_BUFFERS) return hata(satir, "çok fazla tampon");
 
     strcpy(cfg->buffers[cfg->n_buffers].name, ad);
     cfg->buffers[cfg->n_buffers].size = boyut;
@@ -81,7 +79,7 @@ static int tampon_satiri(config_t *cfg, const char *s, int satir) {
     return 0;
 }
 
-/* "P1>A", "A>C1" ve "B>C3>A" satırları */
+// P1>A A>C1 ve B>C3>A satirlarini isliyor
 static int akis_satiri(config_t *cfg, const char *s, int satir) {
     size_t n = strlen(s);
     if (s[0] == '>' || s[n - 1] == '>' || strstr(s, ">>"))
@@ -101,12 +99,14 @@ static int akis_satiri(config_t *cfg, const char *s, int satir) {
 
     const char *ad = NULL, *giris = NULL, *cikis = NULL;
     if (nt == 2) {
+        // 2 parcali satir uretici ya da tuketici
         int b0 = config_buffer_index(cfg, tok[0]);
         int b1 = config_buffer_index(cfg, tok[1]);
-        if (b0 >= 0 && b1 < 0)      { giris = tok[0]; ad = tok[1]; }   /* A>C1 */
-        else if (b0 < 0 && b1 >= 0) { ad = tok[0]; cikis = tok[1]; }   /* P1>A */
+        if (b0 >= 0 && b1 < 0) { giris = tok[0]; ad = tok[1]; }
+        else if (b0 < 0 && b1 >= 0) { ad = tok[0]; cikis = tok[1]; }
         else return hata(satir, "satırda tam olarak bir tampon ve bir iş parçacığı olmalı");
     } else {
+        // 3 parcali satir arada tuketici uretici var
         if (config_buffer_index(cfg, tok[0]) < 0 || config_buffer_index(cfg, tok[2]) < 0 ||
             config_buffer_index(cfg, tok[1]) >= 0)
             return hata(satir, "'B>C3>A' biçiminde tampon>iş parçacığı>tampon olmalı");
@@ -130,7 +130,7 @@ static int akis_satiri(config_t *cfg, const char *s, int satir) {
     return 0;
 }
 
-/* "t:20", "nested:1", "recover:1", "detect:250" ve "P1:2" satırları */
+// t nested recover detect ve thread surelerini okuyor
 static int anahtar_satiri(config_t *cfg, const char *s, int satir) {
     const char *iki = strchr(s, ':');
     if (!iki || iki == s) return hata(satir, "tanınmayan satır");
@@ -155,8 +155,8 @@ static int anahtar_satiri(config_t *cfg, const char *s, int satir) {
         cfg->detect_ms = v;
     } else {
         int t = thread_index(cfg, anahtar);
-        if (t < 0)  return hata(satir, "aralığı verilen iş parçacığı için akış tanımı yok");
-        if (v < 1)  return hata(satir, "aralık en az 1 ms olmalı");
+        if (t < 0) return hata(satir, "aralığı verilen iş parçacığı için akış tanımı yok");
+        if (v < 1) return hata(satir, "aralık en az 1 ms olmalı");
         cfg->threads[t].interval_ms = v;
     }
     return 0;
@@ -170,6 +170,7 @@ int config_load(const char *path, config_t *cfg) {
     FILE *f = fopen(path, "r");
     if (!f) { perror(path); return -1; }
 
+    // once tum satirlari temizleyip diziye aliyor
     static char satirlar[MAX_LINES][LINE_LEN];
     int numara[MAX_LINES], ns = 0;
     char ham[512];
@@ -178,27 +179,33 @@ int config_load(const char *path, config_t *cfg) {
         no++;
         temizle(ham);
         if (ham[0] == '\0') continue;
-        if (ns >= MAX_LINES || strlen(ham) >= LINE_LEN) { fclose(f); return hata(no, "satır çok uzun veya dosya çok büyük"); }
+        if (ns >= MAX_LINES || strlen(ham) >= LINE_LEN) {
+            fclose(f);
+            return hata(no, "satır çok uzun veya dosya çok büyük");
+        }
         strcpy(satirlar[ns], ham);
         numara[ns++] = no;
     }
     fclose(f);
 
-    /* Geçiş 1: tamponlar  */
+    // 1 tamponlar
     for (int i = 0; i < ns; i++)
         if (strchr(satirlar[i], '['))
             if (tampon_satiri(cfg, satirlar[i], numara[i]) != 0) return -1;
-    /* Geçiş 2: akışlar */
+    // 2 akislar
     for (int i = 0; i < ns; i++)
         if (strchr(satirlar[i], '>'))
             if (akis_satiri(cfg, satirlar[i], numara[i]) != 0) return -1;
-    /* Geçiş 3: anahtar:değer */
+    // 3 anahtar deger satirlari
     for (int i = 0; i < ns; i++)
         if (!strchr(satirlar[i], '[') && !strchr(satirlar[i], '>'))
             if (anahtar_satiri(cfg, satirlar[i], numara[i]) != 0) return -1;
 
-    /* Doğrulama */
-    if (cfg->n_buffers < 1) { fprintf(stderr, "Yapılandırma hatası: hiç tampon tanımlanmamış\n"); return -1; }
+    // temel kontroller ve eksik uretici tuketici uyarisi
+    if (cfg->n_buffers < 1) {
+        fprintf(stderr, "Yapılandırma hatası: hiç tampon tanımlanmamış\n");
+        return -1;
+    }
     for (int i = 0; i < cfg->n_threads; i++) {
         if (cfg->threads[i].interval_ms < 1) {
             fprintf(stderr, "Yapılandırma hatası: %s için aralık (ör. %s:10) tanımlanmamış\n",
@@ -213,7 +220,7 @@ int config_load(const char *path, config_t *cfg) {
         int uretici = 0, tuketici = 0;
         for (int i = 0; i < cfg->n_threads; i++) {
             if (strcmp(cfg->threads[i].out_buf, cfg->buffers[b].name) == 0) uretici++;
-            if (strcmp(cfg->threads[i].in_buf,  cfg->buffers[b].name) == 0) tuketici++;
+            if (strcmp(cfg->threads[i].in_buf, cfg->buffers[b].name) == 0) tuketici++;
         }
         if (!uretici || !tuketici)
             fprintf(stderr, "Uyarı: %s tamponunun %s yok\n", cfg->buffers[b].name,

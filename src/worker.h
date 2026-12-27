@@ -1,4 +1,3 @@
-/* worker.h - Üretici / tüketici iş parçacıklarının ortak yapısı */
 #ifndef WORKER_H
 #define WORKER_H
 
@@ -8,23 +7,20 @@
 #include "sync.h"
 
 typedef struct {
-    int                 tid;      /* iş parçacığı numarası (config sırası)          */
+    int tid;
     const thread_cfg_t *cfg;
-    buffer_t           *in;       /* tükettiği tampon, yoksa NULL                   */
-    buffer_t           *out;      /* ürettiği tampon, yoksa NULL                    */
-    int                 nested;   /* 1: giriş kilidini tutarak çıkışa yazar          */
-    actor_t             actor;    /* senkronizasyon kimliği ve bloke süre sayaçları  */
+    buffer_t *in;
+    buffer_t *out;
+    int nested; // 1 ise giris kilidini tutarken cikisa yaziyo
+    actor_t actor;
 
-    long long           produced; /* tampona eklenen öğe sayısı                     */
-    long long           consumed; /* tampondan alınan öğe sayısı                    */
-    long long           aborted;  /* kilitlenme kurtarmasında iptal edilen işlemler  */
-    pthread_t           th;
+    long long produced;
+    long long consumed;
+    long long aborted;
+    pthread_t th;
 } worker_t;
 
-/* Yalnızca üretir */
 void *producer_main(void *arg);
-
-/* Tüketir; çıkış tamponu tanımlıysa işleyip oraya da üretir */
 void *consumer_main(void *arg);
 
 #endif

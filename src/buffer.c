@@ -1,4 +1,3 @@
-/* buffer.c - Sınırlı tamponun gerçekleştirimi */
 #include <stdlib.h>
 #include <string.h>
 #include "buffer.h"
@@ -13,7 +12,7 @@ int buffer_init(buffer_t *b, int id, const char *name, int capacity) {
     b->data = calloc((size_t)capacity, sizeof(item_t));
     if (!b->data) return -1;
     pthread_mutex_init(&b->mutex, NULL);
-    sem_init(&b->empty, 0, (unsigned)capacity);   /* başta tamamen boş */
+    sem_init(&b->empty, 0, (unsigned)capacity); // basta tamamen bos
     sem_init(&b->full, 0, 0);
     return 0;
 }
@@ -26,9 +25,9 @@ void buffer_destroy(buffer_t *b) {
     b->data = NULL;
 }
 
-/* Kritik bölge: çağıran mutex'i tutuyor ve boş yer ayırmış olmalı */
+// mutex tutuluyor ve bos yer ayrilmis olmali
 static void put_locked(buffer_t *b, int value) {
-    b->data[b->tail].value  = value;
+    b->data[b->tail].value = value;
     b->data[b->tail].enq_us = now_us();
     b->tail = (b->tail + 1) % b->capacity;
     b->count++;
@@ -36,7 +35,7 @@ static void put_locked(buffer_t *b, int value) {
     b->total_put++;
 }
 
-/* Kritik bölge: çağıran mutex'i tutuyor ve dolu yer ayırmış olmalı */
+// mutex tutuluyor ve dolu yer ayrilmis olmali
 static int get_locked(buffer_t *b) {
     item_t it = b->data[b->head];
     b->head = (b->head + 1) % b->capacity;
@@ -47,22 +46,22 @@ static int get_locked(buffer_t *b) {
 }
 
 int buffer_put(buffer_t *b, int value, actor_t *a, int *occ) {
-    int r = sync_sem_wait(&b->empty, a, WAIT_SPACE, b->id);   /* boş yer ayır */
+    int r = sync_sem_wait(&b->empty, a, WAIT_SPACE, b->id); // bos yer ayiriyor
     if (r != SYNC_OK) return r;
     r = sync_mutex_lock(&b->mutex, a, b->id);
-    if (r != SYNC_OK) { sem_post(&b->empty); return r; }     /* ayrılan yeri geri ver */
+    if (r != SYNC_OK) { sem_post(&b->empty); return r; } // kilit olmadiysa yeri geri veriyor
     put_locked(b, value);
     if (occ) *occ = b->count;
-    /* Olay kritik bölge içinde loglanır: log sırası gerçek işlem sırasıyla aynı olur */
+    // sira karismasin diye logu mutex icinde yaziyor
     log_msg(LOG_EVENTS, "%s üretti: %d -> %s [%d/%d]", deadlock_thread_name(a->tid), value,
             b->name, b->count, b->capacity);
     sync_mutex_unlock(&b->mutex, a, b->id);
-    sem_post(&b->full);                                       /* tüketiciye haber ver */
+    sem_post(&b->full); // tuketiciye haber veriyor
     return SYNC_OK;
 }
 
 int buffer_get_hold(buffer_t *b, int *value, actor_t *a, int *occ) {
-    int r = sync_sem_wait(&b->full, a, WAIT_ITEM, b->id);     /* dolu yer ayır */
+    int r = sync_sem_wait(&b->full, a, WAIT_ITEM, b->id); // dolu yer ayiriyor
     if (r != SYNC_OK) return r;
     r = sync_mutex_lock(&b->mutex, a, b->id);
     if (r != SYNC_OK) { sem_post(&b->full); return r; }
@@ -70,7 +69,7 @@ int buffer_get_hold(buffer_t *b, int *value, actor_t *a, int *occ) {
     if (occ) *occ = b->count;
     log_msg(LOG_EVENTS, "%s tüketti: %d <- %s [%d/%d]", deadlock_thread_name(a->tid), *value,
             b->name, b->count, b->capacity);
-    sem_post(&b->empty);                                      /* yer boşaldı (kilit hâlâ bizde) */
+    sem_post(&b->empty); // yer acildi ama kilit bizde kaliyor
     return SYNC_OK;
 }
 

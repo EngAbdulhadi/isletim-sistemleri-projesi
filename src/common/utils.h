@@ -1,26 +1,25 @@
-/* utils.h - Ortak yardımcılar: zaman ölçümü, uyku ve seviyeli loglama */
+// zaman uyku ve log yardimcilari
 #ifndef UTILS_H
 #define UTILS_H
 
-/* Log seviyeleri: seçilen seviye ve altındaki mesajlar yazdırılır */
-#define LOG_QUIET  0   /* yalnızca kilitlenme raporları ve özet */
-#define LOG_EVENTS 1   /* + üretim / tüketim olayları (varsayılan) */
-#define LOG_SYNC   2   /* + kilit alma / bırakma / bekleme olayları */
+#define LOG_QUIET 0 // sadece deadlock ve ozet
+#define LOG_EVENTS 1 // uretim tuketim dahil varsayilan
+#define LOG_SYNC 2 // kilit ve bekleme olaylari dahil
 
-/* Program başında bir kez çağrılır; zaman sıfır noktasını belirler */
+// zamanin sifir noktasini belirliyor program basinda cagiriliyor
 void utils_init(void);
 
-/* Programın başlangıcından beri geçen süre (mikrosaniye / milisaniye) */
+// baslangictan beri gecen sure
 long long now_us(void);
-long      now_ms(void);
+long now_ms(void);
 
-/* Verilen süre (ms) kadar uyur */
+// verilen ms kadar uyutuyor
 void sleep_ms(int ms);
 
 void log_set_level(int level);
-int  log_get_level(void);
+int log_get_level(void);
 
-/* Zaman damgalı, thread-safe log. level > seçili seviye ise yazılmaz. */
+// thread safe log level seciliden buyukse yazdirmiyor
 #ifdef __GNUC__
 __attribute__((format(printf, 2, 3)))
 #endif

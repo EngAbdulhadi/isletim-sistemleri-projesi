@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tüm deneyleri sırayla çalıştırır, logları logs/ altına yazar ve özet tablo üretir.
-# Kullanım: bash scripts/run_experiments.sh [saniye]   (saniye verilirse t: değeri geçersiz kılınır)
+# deneyleri sirayla calistiriyor loglari kaydediyor ve ozet tablo cikariyor
+# saniye verirsen config icindeki t degerini degistiriyor
 cd "$(dirname "$0")/.." || exit 1
 make -s || exit 1
 mkdir -p logs
